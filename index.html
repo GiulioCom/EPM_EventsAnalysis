@@ -12,11 +12,10 @@
             --header-bg: #e9ecef;
             --font-family: system-ui, -apple-system, sans-serif;
             
-            /* Category Colors */
-            --cat-0: #ffffff; /* White */
-            --cat-1: #d4edda; /* Light Green */
-            --cat-2: #fff3cd; /* Light Orange / Yellow */
-            --cat-3: #f8d7da; /* Light Red */
+            --cat-0: #ffffff; 
+            --cat-1: #d4edda; 
+            --cat-2: #fff3cd; 
+            --cat-3: #f8d7da; 
         }
         body { font-family: var(--font-family); background-color: var(--bg-color); color: var(--text-color); max-width: 1200px; margin: 0 auto; padding: 20px; }
         .panel { background: #fff; border: 1px solid var(--border-color); border-radius: 4px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
@@ -28,31 +27,35 @@
         th:hover { background-color: #d1d5db; }
         .sort-icon { margin-left: 5px; font-size: 0.8em; }
         .num-col { text-align: right; }
+        .text-center { text-align: center; }
         
         select, input[type="file"], input[type="text"] { padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; }
-        .file-intake-row { display: flex; align-items: center; justify-content: space-between; margin-top: 15px; flex-wrap: wrap; gap: 10px; }
-        .date-range-text { font-size: 0.9em; color: #555; font-style: italic; font-weight: 500; }
+        
+        .file-intake-row { display: flex; align-items: center; justify-content: flex-start; margin-top: 15px; flex-wrap: wrap; gap: 25px; }
+        .intake-group { display: flex; flex-direction: column; gap: 5px; }
+        .intake-label { font-size: 0.85em; font-weight: bold; color: #555; text-transform: uppercase; }
+        
+        .date-range-text { font-size: 0.9em; color: #555; font-style: italic; font-weight: 500; margin-left: auto; }
         .controls-row { display: flex; align-items: center; gap: 15px; margin-top: 10px; padding-bottom: 15px; border-bottom: 1px dashed var(--border-color); flex-wrap: wrap; }
         .search-select-wrapper { display: flex; align-items: center; gap: 10px; }
         
-        /* Row Categorization Classes */
+        .export-btn { margin-left: auto; padding: 8px 15px; background-color: #28a745; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 0.85em; transition: background-color 0.2s; }
+        .export-btn:hover { background-color: #218838; }
+        
         .row-cat-0 { background-color: var(--cat-0); }
         .row-cat-1 { background-color: var(--cat-1); }
         .row-cat-2 { background-color: var(--cat-2); }
         .row-cat-3 { background-color: var(--cat-3); }
         .row-cat-0:hover, .row-cat-1:hover, .row-cat-2:hover, .row-cat-3:hover { filter: brightness(0.95); }
 
-        /* Overview Pie Chart Layout */
-        .overview-layout { display: flex; align-items: center; gap: 40px; margin-top: 15px; flex-wrap: wrap; }
-        .pie-chart {
-            width: 150px; height: 150px; border-radius: 50%;
-            border: 1px solid var(--border-color);
-            background: conic-gradient(#e9ecef 0% 100%); 
-            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
-        }
-        .pie-legend { display: flex; flex-direction: column; gap: 8px; font-size: 0.9em; }
-        .legend-item { display: flex; align-items: center; gap: 10px; }
-        .color-box { width: 16px; height: 16px; border: 1px solid #aaa; border-radius: 3px; }
+        .overview-layout { display: flex; align-items: stretch; gap: 20px; margin-top: 15px; flex-wrap: wrap; }
+        .chart-box { flex: 1; min-width: 350px; background: #fafafa; border: 1px solid var(--border-color); border-radius: 4px; padding: 15px; display: flex; flex-direction: column; }
+        .chart-box h4 { margin-top: 0; margin-bottom: 15px; color: #444; border-bottom: 1px solid #ddd; padding-bottom: 5px; }
+        .pie-container { display: flex; align-items: center; gap: 20px; }
+        .pie-chart { width: 140px; height: 140px; border-radius: 50%; border: 1px solid var(--border-color); background: conic-gradient(#e9ecef 0% 100%); box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); flex-shrink: 0; }
+        .pie-legend { display: flex; flex-direction: column; gap: 6px; font-size: 0.85em; overflow: hidden; }
+        .legend-item { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .color-box { width: 14px; height: 14px; border: 1px solid #aaa; border-radius: 3px; flex-shrink: 0; }
 
         #dashboard { display: none; }
     </style>
@@ -61,24 +64,43 @@
 
     <div class="panel">
         <h2>EPM Data Intake</h2>
-        <p>Select your EPM CSV report. (Filtering for "ElevationRequest" and "Trust" events only)</p>
+        <p>Provide Events first; optionally enrich with User Roles.</p>
         <div class="file-intake-row">
-            <input type="file" id="csvFileInput" accept=".csv" />
+            <div class="intake-group">
+                <span class="intake-label">1. EPM Events CSV</span>
+                <input type="file" id="csvFileInput" accept=".csv" />
+            </div>
+            <div class="intake-group">
+                <span class="intake-label">2. User Roles CSV (Optional)</span>
+                <input type="file" id="rolesFileInput" accept=".csv" />
+            </div>
             <span id="reportDateRange" class="date-range-text"></span>
         </div>
     </div>
 
     <div id="dashboard">
         <div class="panel" id="overviewPanel">
-            <h3>Overview: User Risk & Activity Classification</h3>
-            <p style="font-size: 0.85em; color: #666; margin-top: -10px;">Based on Average Daily Events for the filtered user subset.</p>
+            <h3>Overview Dashboard</h3>
             <div class="overview-layout">
-                <div id="userPieChart" class="pie-chart"></div>
-                <div class="pie-legend">
-                    <div class="legend-item"><div class="color-box" style="background-color: var(--cat-0);"></div> <span>0 Events (Inactive) - <strong id="lbl-cat-0">0</strong></span></div>
-                    <div class="legend-item"><div class="color-box" style="background-color: var(--cat-1);"></div> <span><= 1 Event/Day (Low) - <strong id="lbl-cat-1">0</strong></span></div>
-                    <div class="legend-item"><div class="color-box" style="background-color: var(--cat-2);"></div> <span>2-5 Events/Day (Medium) - <strong id="lbl-cat-2">0</strong></span></div>
-                    <div class="legend-item"><div class="color-box" style="background-color: var(--cat-3);"></div> <span>> 5 Events/Day (High) - <strong id="lbl-cat-3">0</strong></span></div>
+                <div class="chart-box">
+                    <h4>User Risk Classification</h4>
+                    <div class="pie-container">
+                        <div id="userPieChart" class="pie-chart"></div>
+                        <div class="pie-legend">
+                            <div class="legend-item"><div class="color-box" style="background-color: var(--cat-0);"></div> <span>0 Events (Inactive) - <strong id="lbl-cat-0">0</strong></span></div>
+                            <div class="legend-item"><div class="color-box" style="background-color: var(--cat-1);"></div> <span><= 1 Event/Day - <strong id="lbl-cat-1">0</strong></span></div>
+                            <div class="legend-item"><div class="color-box" style="background-color: var(--cat-2);"></div> <span>2-5 Events/Day - <strong id="lbl-cat-2">0</strong></span></div>
+                            <div class="legend-item"><div class="color-box" style="background-color: var(--cat-3);"></div> <span>> 5 Events/Day - <strong id="lbl-cat-3">0</strong></span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="chart-box">
+                    <h4>Total Events by Role</h4>
+                    <div class="pie-container">
+                        <div id="rolePieChart" class="pie-chart"></div>
+                        <div class="pie-legend" id="rolePieLegend"></div> 
+                    </div>
                 </div>
             </div>
         </div>
@@ -91,6 +113,7 @@
                     <input type="checkbox" id="excludeOsCb" />
                     <label for="excludeOsCb">Exclude OS Application (Microsoft Windows)</label>
                 </div>
+                <button class="export-btn" id="exportGlobalApps">Export to CSV</button>
             </div>
             <div class="table-container" id="appsTableContainer">
                 <table id="topAppsTable">
@@ -111,20 +134,24 @@
         </div>
 
         <div class="panel">
-            <h3>2. Users Usage (Active Averages)</h3>
+            <h3>2. Users Usage (Dual Metrics)</h3>
             <div class="controls-row">
-                <input type="text" id="userSearchInput" placeholder="Search user names..." style="width: 250px;" />
+                <input type="text" id="userSearchInput" placeholder="Search user names, tech status, or roles..." style="width: 300px;" />
+                <button class="export-btn" id="exportUsersUsage">Export to CSV</button>
             </div>
             <div class="table-container" id="usersTableContainer">
                 <table id="usersUsageTable">
                     <thead>
                         <tr>
                             <th data-sort="userName">User Name <span class="sort-icon"></span></th>
+                            <th data-sort="technical" class="text-center">Technical <span class="sort-icon"></span></th>
+                            <th data-sort="role">Role (Owner) <span class="sort-icon"></span></th>
                             <th data-sort="count" class="num-col">Total Events <span class="sort-icon">▼</span></th>
                             <th data-sort="uniqueAppCount" class="num-col">Unique Apps <span class="sort-icon"></span></th>
-                            <th data-sort="daily" class="num-col" title="Average per active day">Daily Avg <span class="sort-icon"></span></th>
-                            <th data-sort="weekly" class="num-col" title="Average per active week">Weekly Avg <span class="sort-icon"></span></th>
-                            <th data-sort="monthly" class="num-col" title="Average per active month">Monthly Avg <span class="sort-icon"></span></th>
+                            <th data-sort="globalDaily" class="num-col" title="Total Events / Total Report Days">Global Daily Avg <span class="sort-icon"></span></th>
+                            <th data-sort="activeDaily" class="num-col" title="Total Events / Active Days">Active Daily Avg <span class="sort-icon"></span></th>
+                            <th data-sort="weekly" class="num-col" title="Total Events / Total Report Weeks">Weekly Avg <span class="sort-icon"></span></th>
+                            <th data-sort="monthly" class="num-col" title="Total Events / Total Report Months">Monthly Avg <span class="sort-icon"></span></th>
                         </tr>
                     </thead>
                     <tbody id="usersUsageTbody"></tbody>
@@ -133,7 +160,31 @@
         </div>
 
         <div class="panel">
-            <h3>3. Applications by Users</h3>
+            <h3>3. Roles Usage (Dual Metrics)</h3>
+            <div class="controls-row">
+                <input type="text" id="roleSearchInput" placeholder="Search role names..." style="width: 300px;" />
+                <button class="export-btn" id="exportRolesUsage">Export to CSV</button>
+            </div>
+            <div class="table-container" id="rolesTableContainer">
+                <table id="rolesUsageTable">
+                    <thead>
+                        <tr>
+                            <th data-sort="role">Role (Owner) <span class="sort-icon"></span></th>
+                            <th data-sort="count" class="num-col">Total Events <span class="sort-icon">▼</span></th>
+                            <th data-sort="uniqueAppCount" class="num-col">Unique Apps <span class="sort-icon"></span></th>
+                            <th data-sort="globalDaily" class="num-col" title="Total Events / Total Report Days">Global Daily Avg <span class="sort-icon"></span></th>
+                            <th data-sort="activeDaily" class="num-col" title="Total Events / Active Days">Active Daily Avg <span class="sort-icon"></span></th>
+                            <th data-sort="weekly" class="num-col" title="Total Events / Total Report Weeks">Weekly Avg <span class="sort-icon"></span></th>
+                            <th data-sort="monthly" class="num-col" title="Average per active month">Monthly Avg <span class="sort-icon"></span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="rolesUsageTbody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>4. Applications by Users</h3>
             <div class="controls-row">
                 <div class="search-select-wrapper">
                     <input type="text" id="userDropdownSearch" placeholder="Find user in list..." style="width: 180px;" />
@@ -143,6 +194,7 @@
                     <input type="checkbox" id="excludeOsUserAppsCb" />
                     <label for="excludeOsUserAppsCb">Exclude OS Application (Microsoft Windows)</label>
                 </div>
+                <button class="export-btn" id="exportUserSpecific">Export to CSV</button>
             </div>
             <div class="table-container" id="userAppsTableContainer">
                 <table id="userAppsTable">
@@ -167,42 +219,131 @@
         class EPMAnalyzer {
             constructor() {
                 this.rawData = [];
+                this.rolesMap = new Map(); 
+                
+                // Base denominators for Global Math logic
+                this.reportDurationDays = 1;
+                this.reportDurationWeeks = 1;
+                this.reportDurationMonths = 1;
                 
                 this.appsTableState = { sortCol: 'count', sortAsc: false, currentData: [], displayLimit: 0, chunkSize: 10 };
                 this.usersTableState = { sortCol: 'count', sortAsc: false, currentData: [], displayLimit: 0, chunkSize: 10 };
+                this.rolesTableState = { sortCol: 'count', sortAsc: false, currentData: [], displayLimit: 0, chunkSize: 10 };
                 this.userSpecificState = { sortCol: 'count', sortAsc: false, currentData: [], displayLimit: 0, chunkSize: 10 };
                 
                 this.bindEvents();
             }
 
             bindEvents() {
-                document.getElementById('csvFileInput').addEventListener('change', (e) => this.handleFile(e));
+                document.getElementById('csvFileInput').addEventListener('change', (e) => this.handleFile(e, 'events'));
+                document.getElementById('rolesFileInput').addEventListener('change', (e) => this.handleFile(e, 'roles'));
                 
+                // 1. Global Apps
                 document.getElementById('excludeOsCb').addEventListener('change', () => this.updateGlobalAppsTable());
                 document.getElementById('appSearchInput').addEventListener('input', () => this.updateGlobalAppsTable());
                 document.getElementById('appsTableContainer').addEventListener('scroll', (e) => this.handleScroll(e.target, this.appsTableState, () => this.renderAppsChunk('topAppsTbody', this.appsTableState)));
                 document.querySelectorAll('#topAppsTable th').forEach(th => th.addEventListener('click', (e) => this.handleSort(e.currentTarget, 'topAppsTable', this.appsTableState, () => this.updateGlobalAppsTable())));
+                document.getElementById('exportGlobalApps').addEventListener('click', () => this.exportGlobalApps());
 
+                // 2. Users Usage
                 document.getElementById('userSearchInput').addEventListener('input', () => this.updateUsersTable());
                 document.getElementById('usersTableContainer').addEventListener('scroll', (e) => this.handleScroll(e.target, this.usersTableState, () => this.renderUsersChunk()));
                 document.querySelectorAll('#usersUsageTable th').forEach(th => th.addEventListener('click', (e) => this.handleSort(e.currentTarget, 'usersUsageTable', this.usersTableState, () => this.updateUsersTable())));
+                document.getElementById('exportUsersUsage').addEventListener('click', () => this.exportUsersUsage());
 
+                // 3. Roles Usage
+                document.getElementById('roleSearchInput').addEventListener('input', () => this.updateRolesTable());
+                document.getElementById('rolesTableContainer').addEventListener('scroll', (e) => this.handleScroll(e.target, this.rolesTableState, () => this.renderRolesChunk()));
+                document.querySelectorAll('#rolesUsageTable th').forEach(th => th.addEventListener('click', (e) => this.handleSort(e.currentTarget, 'rolesUsageTable', this.rolesTableState, () => this.updateRolesTable())));
+                document.getElementById('exportRolesUsage').addEventListener('click', () => this.exportRolesUsage());
+
+                // 4. Specific Apps by User
                 document.getElementById('userDropdownSearch').addEventListener('input', (e) => this.filterUserDropdown(e.target.value));
                 document.getElementById('userSelector').addEventListener('change', () => this.updateUserSpecificTable());
                 document.getElementById('excludeOsUserAppsCb').addEventListener('change', () => this.updateUserSpecificTable());
                 document.getElementById('userAppsTableContainer').addEventListener('scroll', (e) => this.handleScroll(e.target, this.userSpecificState, () => this.renderAppsChunk('userAppsTbody', this.userSpecificState)));
                 document.querySelectorAll('#userAppsTable th').forEach(th => th.addEventListener('click', (e) => this.handleSort(e.currentTarget, 'userAppsTable', this.userSpecificState, () => this.updateUserSpecificTable())));
+                document.getElementById('exportUserSpecific').addEventListener('click', () => this.exportUserSpecificApps());
             }
 
-            handleFile(event) {
+            handleFile(event, type) {
                 const file = event.target.files[0];
                 if (!file) return;
                 const reader = new FileReader();
-                reader.onload = (e) => this.processData(e.target.result);
+                reader.onload = (e) => {
+                    if (type === 'events') this.processEventData(e.target.result);
+                    else if (type === 'roles') this.processRolesData(e.target.result);
+                };
                 reader.readAsText(file);
             }
 
-            processData(csvText) {
+            parseRobustDate(rawDate) {
+                if (!rawDate) return NaN;
+                let dStr = rawDate.trim().replace(/"/g, ''); 
+                let pt = Date.parse(dStr.replace(' ', 'T'));
+                if (!isNaN(pt)) return pt;
+
+                const parts = dStr.split(' ');
+                const dateParts = parts[0].split(/[\/\-.]/);
+                
+                if (dateParts.length === 3) {
+                    let y, m, d;
+                    if (dateParts[2].length === 4) {
+                        if (parseInt(dateParts[0], 10) > 12) {
+                            d = parseInt(dateParts[0], 10); m = parseInt(dateParts[1], 10) - 1;
+                        } else {
+                            m = parseInt(dateParts[0], 10) - 1; d = parseInt(dateParts[1], 10);
+                        }
+                        y = parseInt(dateParts[2], 10);
+                    } else if (dateParts[0].length === 4) {
+                        y = parseInt(dateParts[0], 10); m = parseInt(dateParts[1], 10) - 1; d = parseInt(dateParts[2], 10);
+                    } else { return NaN; }
+                    
+                    let h = 0, min = 0, s = 0;
+                    if (parts[1]) {
+                        const timeParts = parts[1].split(':');
+                        h = parseInt(timeParts[0] || 0, 10); min = parseInt(timeParts[1] || 0, 10); s = parseInt(timeParts[2] || 0, 10);
+                    }
+                    return new Date(y, m, d, h, min, s).getTime();
+                }
+                return NaN;
+            }
+
+            processRolesData(csvText) {
+                const lines = csvText.split(/\r?\n/);
+                if (lines.length < 2) return;
+                
+                const headers = this.parseCSVRow(lines[0]);
+                const indices = {
+                    ntnetAccount: headers.findIndex(h => h.includes('NTNET Account')),
+                    populationType: headers.findIndex(h => h.includes('Population Type')),
+                    roleName: headers.findIndex(h => h.includes('Role Name (Owner)'))
+                };
+
+                const uIdx = indices.ntnetAccount !== -1 ? indices.ntnetAccount : 0;
+                const pIdx = indices.populationType !== -1 ? indices.populationType : 1;
+                const rIdx = indices.roleName !== -1 ? indices.roleName : 2;
+
+                this.rolesMap.clear();
+
+                for (let i = 1; i < lines.length; i++) {
+                    if (!lines[i].trim()) continue;
+                    const row = this.parseCSVRow(lines[i]);
+                    const user = (row[uIdx] || '').toLowerCase().trim();
+                    const pop = (row[pIdx] || '').trim();
+                    const role = (row[rIdx] || 'Unassigned').trim();
+                    
+                    if (user) this.rolesMap.set(user, { pop: pop, role: role });
+                }
+
+                csvText = null;
+                if (this.rawData.length > 0) {
+                    this.updateUsersTable();
+                    this.updateRolesTable();
+                }
+            }
+
+            processEventData(csvText) {
                 const lines = csvText.split(/\r?\n/);
                 if (lines.length < 2) return;
                 const headers = this.parseCSVRow(lines[0]);
@@ -227,41 +368,34 @@
                     if (!lines[i].trim()) continue;
                     const row = this.parseCSVRow(lines[i]);
                     
-                    // --- SECURITY/PERFORMANCE: Gatekeeper Filtering ---
-                    let rawEventType = '';
-                    if (indices.eventType !== -1) {
-                        rawEventType = (row[indices.eventType] || '').trim().toLowerCase();
-                    }
-                    
-                    // Drop the row instantly if it is not an exact whitelist match
-                    if (rawEventType !== 'elevationrequest' && rawEventType !== 'trust') {
-                        continue; 
-                    }
-
                     const rawDate = row[indices.eventDate] || '';
-                    let dayB = '', monthB = '', weekB = 0;
+                    let pt = this.parseRobustDate(rawDate);
 
-                    if (rawDate) {
-                        const pt = Date.parse(rawDate.replace(' ', 'T'));
-                        if (!isNaN(pt)) { 
-                            if(pt < minT) minT = pt; 
-                            if(pt > maxT) maxT = pt; 
-                            dayB = rawDate.substring(0, 10);
-                            monthB = rawDate.substring(0, 7);
-                            weekB = Math.floor(pt / 604800000); 
-                        }
+                    if (!isNaN(pt)) { 
+                        if(pt < minT) minT = pt; 
+                        if(pt > maxT) maxT = pt; 
+                    }
+
+                    let rawEventType = '';
+                    if (indices.eventType !== -1) rawEventType = (row[indices.eventType] || '').trim().toLowerCase();
+                    if (rawEventType !== 'elevationrequest' && rawEventType !== 'trust') continue; 
+
+                    let dayB = '';
+                    if (!isNaN(pt)) { 
+                        // With the new Global Math logic, we ONLY need the dayBucket for the Active Daily Avg metric!
+                        const dObj = new Date(pt);
+                        const yyyy = dObj.getFullYear();
+                        const mm = String(dObj.getMonth() + 1).padStart(2, '0');
+                        const dd = String(dObj.getDate()).padStart(2, '0');
+                        dayB = `${yyyy}-${mm}-${dd}`; 
                     }
 
                     let actualEventCount = 1; 
                     if (indices.eventCount !== -1) {
                         const rawCount = parseInt(row[indices.eventCount], 10);
-                        if (!isNaN(rawCount) && rawCount > 0) {
-                            actualEventCount = rawCount;
-                        }
+                        if (!isNaN(rawCount) && rawCount > 0) actualEventCount = rawCount;
                     }
 
-                    // Notice we completely removed "eventType" from this object.
-                    // If we aren't showing it or filtering by it downstream, we don't store it in RAM.
                     this.rawData.push({
                         fileName: (row[indices.fileName] || 'unknown').toLowerCase(), 
                         userName: row[indices.userName] || 'Unknown',
@@ -271,13 +405,18 @@
                         fileDescription: row[indices.fileDescription] || 'Unknown',
                         productName: row[indices.productName] || 'Unknown',
                         dayBucket: dayB,
-                        weekBucket: weekB,
-                        monthBucket: monthB,
                         eventCount: actualEventCount 
                     });
                 }
 
+                // Global Math Establishment
                 if (minT !== Infinity) {
+                    const diffMs = maxT - minT;
+                    // Standard conversions. Math.max guarantees we never divide by zero if the report is less than 1 day/week/month.
+                    this.reportDurationDays = Math.max(1, diffMs / 86400000);
+                    this.reportDurationWeeks = Math.max(1, diffMs / 604800000);
+                    this.reportDurationMonths = Math.max(1, diffMs / 2592000000); 
+
                     document.getElementById('reportDateRange').textContent = `Range: ${new Date(minT).toLocaleString()} to ${new Date(maxT).toLocaleString()}`;
                 } else {
                     document.getElementById('reportDateRange').textContent = `No valid events found in report.`;
@@ -314,6 +453,69 @@
                     if (typeof vA === 'string') { vA=vA.toLowerCase(); vB=vB.toLowerCase(); }
                     return (vA < vB) ? (state.sortAsc ? -1 : 1) : (vA > vB) ? (state.sortAsc ? 1 : -1) : 0;
                 });
+            }
+
+            downloadCSV(filename, dataArray, columnConfig) {
+                if (!dataArray || dataArray.length === 0) { alert("No data available to export."); return; }
+                let csvContent = columnConfig.map(col => `"${col.header}"`).join(',') + '\n';
+                for (let i = 0; i < dataArray.length; i++) {
+                    const rowData = columnConfig.map(col => {
+                        let val = dataArray[i][col.key];
+                        if (val === null || val === undefined) val = '';
+                        if (col.isFloat) val = Number(val).toFixed(2);
+                        const safeString = String(val).replace(/"/g, '""');
+                        return `"${safeString}"`;
+                    });
+                    csvContent += rowData.join(',') + '\n';
+                }
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement("a");
+                const url = URL.createObjectURL(blob);
+                link.setAttribute("href", url);
+                link.setAttribute("download", filename);
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            }
+
+            exportGlobalApps() {
+                this.downloadCSV('Global_Applications.csv', this.appsTableState.currentData, [
+                    { header: 'File Name', key: 'fileName' }, { header: 'Display Name', key: 'displayName' },
+                    { header: 'Publisher', key: 'publisher' }, { header: 'Company', key: 'company' },
+                    { header: 'File Description', key: 'fileDescription' }, { header: 'Product Name', key: 'productName' },
+                    { header: 'Events', key: 'count' }
+                ]);
+            }
+
+            exportUsersUsage() {
+                this.downloadCSV('Users_Usage.csv', this.usersTableState.currentData, [
+                    { header: 'User Name', key: 'userName' }, { header: 'Technical', key: 'technical' },
+                    { header: 'Role (Owner)', key: 'role' }, { header: 'Total Events', key: 'count' },
+                    { header: 'Unique Apps', key: 'uniqueAppCount' }, 
+                    { header: 'Global Daily Avg', key: 'globalDaily', isFloat: true }, { header: 'Active Daily Avg', key: 'activeDaily', isFloat: true },
+                    { header: 'Weekly Avg', key: 'weekly', isFloat: true }, { header: 'Monthly Avg', key: 'monthly', isFloat: true }
+                ]);
+            }
+
+            exportRolesUsage() {
+                this.downloadCSV('Roles_Usage.csv', this.rolesTableState.currentData, [
+                    { header: 'Role (Owner)', key: 'role' }, { header: 'Total Events', key: 'count' },
+                    { header: 'Unique Apps', key: 'uniqueAppCount' },
+                    { header: 'Global Daily Avg', key: 'globalDaily', isFloat: true }, { header: 'Active Daily Avg', key: 'activeDaily', isFloat: true },
+                    { header: 'Weekly Avg', key: 'weekly', isFloat: true }, { header: 'Monthly Avg', key: 'monthly', isFloat: true }
+                ]);
+            }
+
+            exportUserSpecificApps() {
+                const user = document.getElementById('userSelector').value || 'UnknownUser';
+                this.downloadCSV(`Apps_By_${user.replace(/[^a-z0-9]/gi, '_')}.csv`, this.userSpecificState.currentData, [
+                    { header: 'File Name', key: 'fileName' }, { header: 'Display Name', key: 'displayName' },
+                    { header: 'Publisher', key: 'publisher' }, { header: 'Company', key: 'company' },
+                    { header: 'File Description', key: 'fileDescription' }, { header: 'Product Name', key: 'productName' },
+                    { header: 'Events', key: 'count' }
+                ]);
             }
 
             updateGlobalAppsTable() {
@@ -355,34 +557,56 @@
                 const map = new Map();
                 
                 for (let r of this.rawData) {
-                    let e = map.get(r.userName);
+                    let shortName = r.userName.includes('\\') ? r.userName.split('\\').pop() : r.userName;
+                    shortName = shortName.toLowerCase().trim();
+
+                    let e = map.get(shortName);
                     if (!e) {
-                        e = { userName: r.userName, count: 0, uSet: new Set(), dSet: new Set(), wSet: new Set(), mSet: new Set() };
-                        map.set(r.userName, e);
+                        e = { userName: r.userName, shortName: shortName, count: 0, uSet: new Set(), dSet: new Set() };
+                        map.set(shortName, e);
                     }
                     e.count += r.eventCount; 
                     e.uSet.add(r.fileName);
                     if (r.dayBucket) e.dSet.add(r.dayBucket);
-                    if (r.weekBucket) e.wSet.add(r.weekBucket);
-                    if (r.monthBucket) e.mSet.add(r.monthBucket);
+                }
+
+                for (let [roleUser, roleInfo] of this.rolesMap.entries()) {
+                    if (!map.has(roleUser)) {
+                        map.set(roleUser, { userName: roleUser, shortName: roleUser, count: 0, uSet: new Set(), dSet: new Set() });
+                    }
                 }
 
                 let agg = Array.from(map.values()).map(u => {
-                    u.uniqueAppCount = u.uSet.size; 
-                    u.daily = u.count / (u.dSet.size || 1);
-                    u.weekly = u.count / (u.wSet.size || 1);
-                    u.monthly = u.count / (u.mSet.size || 1);
+                    const roleInfo = this.rolesMap.get(u.shortName) || { pop: 'Unknown', role: 'Unassigned' };
                     
-                    if (u.daily <= 0) u.category = 0;
-                    else if (u.daily <= 1) u.category = 1;
-                    else if (u.daily <= 5) u.category = 2;
+                    u.role = roleInfo.role;
+                    if (roleInfo.pop === 'Technical') u.technical = 'Yes';
+                    else if (roleInfo.pop === 'None-Technical') u.technical = 'No';
+                    else u.technical = '-';
+
+                    u.uniqueAppCount = u.uSet.size; 
+                    
+                    // The New Dual Metrics Math!
+                    u.globalDaily = u.count / this.reportDurationDays;
+                    u.activeDaily = u.count / (u.dSet.size || 1);
+                    
+                    // The New Global Weekly/Monthly Math
+                    u.weekly = u.count / this.reportDurationWeeks;
+                    u.monthly = u.count / this.reportDurationMonths;
+                    
+                    // Strict UI Classification based entirely on the Global Average
+                    if (u.globalDaily <= 0) u.category = 0;
+                    else if (u.globalDaily <= 1) u.category = 1;
+                    else if (u.globalDaily <= 5) u.category = 2;
                     else u.category = 3;
 
-                    delete u.uSet; delete u.dSet; delete u.wSet; delete u.mSet;
+                    delete u.uSet; delete u.dSet; 
                     return u;
                 });
 
-                if(search) agg = agg.filter(u => u.userName.toLowerCase().includes(search));
+                if(search) {
+                    agg = agg.filter(u => u.userName.toLowerCase().includes(search) || u.role.toLowerCase().includes(search) || u.technical.toLowerCase().includes(search));
+                }
                 
                 this.renderOverviewPieChart(agg);
 
@@ -394,15 +618,69 @@
                 this.populateUserDropdown(agg.map(u => u.userName));
             }
 
-            renderOverviewPieChart(usersData) {
-                let catCounts = [0, 0, 0, 0];
-                for (let i = 0; i < usersData.length; i++) {
-                    catCounts[usersData[i].category]++;
+            updateRolesTable() {
+                const search = document.getElementById('roleSearchInput').value.toLowerCase();
+                const map = new Map();
+                
+                for (let r of this.rawData) {
+                    let shortName = r.userName.includes('\\') ? r.userName.split('\\').pop() : r.userName;
+                    shortName = shortName.toLowerCase().trim();
+
+                    const roleInfo = this.rolesMap.get(shortName) || { role: 'Unassigned' };
+                    const roleName = roleInfo.role;
+
+                    let e = map.get(roleName);
+                    if (!e) {
+                        e = { role: roleName, count: 0, uSet: new Set(), dSet: new Set() };
+                        map.set(roleName, e);
+                    }
+                    e.count += r.eventCount; 
+                    e.uSet.add(r.fileName);
+                    if (r.dayBucket) e.dSet.add(r.dayBucket);
                 }
 
-                for (let i = 0; i <= 3; i++) {
-                    document.getElementById(`lbl-cat-${i}`).textContent = catCounts[i];
+                for (let roleInfo of this.rolesMap.values()) {
+                    const rName = roleInfo.role;
+                    if (!map.has(rName)) {
+                        map.set(rName, { role: rName, count: 0, uSet: new Set(), dSet: new Set() });
+                    }
                 }
+
+                let agg = Array.from(map.values()).map(r => {
+                    r.uniqueAppCount = r.uSet.size; 
+                    
+                    r.globalDaily = r.count / this.reportDurationDays;
+                    r.activeDaily = r.count / (r.dSet.size || 1);
+                    
+                    r.weekly = r.count / this.reportDurationWeeks;
+                    r.monthly = r.count / this.reportDurationMonths;
+                    
+                    if (r.globalDaily <= 0) r.category = 0;
+                    else if (r.globalDaily <= 1) r.category = 1;
+                    else if (r.globalDaily <= 5) r.category = 2;
+                    else r.category = 3;
+
+                    delete r.uSet; delete r.dSet; 
+                    return r;
+                });
+
+                if(search) {
+                    agg = agg.filter(r => r.role.toLowerCase().includes(search));
+                }
+
+                this.renderRolePieChart(agg);
+
+                this.sort(agg, this.rolesTableState);
+                this.rolesTableState.currentData = agg;
+                this.rolesTableState.displayLimit = 0;
+                document.getElementById('rolesUsageTbody').innerHTML = '';
+                this.renderRolesChunk();
+            }
+
+            renderOverviewPieChart(usersData) {
+                let catCounts = [0, 0, 0, 0];
+                for (let i = 0; i < usersData.length; i++) catCounts[usersData[i].category]++;
+                for (let i = 0; i <= 3; i++) document.getElementById(`lbl-cat-${i}`).textContent = catCounts[i];
 
                 const total = usersData.length;
                 const chartElement = document.getElementById('userPieChart');
@@ -412,25 +690,60 @@
                     return;
                 }
 
-                const p0 = (catCounts[0] / total) * 100;
-                const p1 = (catCounts[1] / total) * 100;
-                const p2 = (catCounts[2] / total) * 100;
+                const p0 = (catCounts[0] / total) * 100, p1 = (catCounts[1] / total) * 100, p2 = (catCounts[2] / total) * 100;
+                const c0 = p0, c1 = c0 + p1, c2 = c1 + p2;
+                chartElement.style.background = `conic-gradient(#ffffff 0% ${c0}%, #d4edda ${c0}% ${c1}%, #fff3cd ${c1}% ${c2}%, #f8d7da ${c2}% 100%)`;
+            }
 
-                const c0 = p0;
-                const c1 = c0 + p1;
-                const c2 = c1 + p2;
+            renderRolePieChart(rolesData) {
+                const maxSlices = 6; 
+                let grandTotal = 0;
+                const sorted = [...rolesData].sort((a, b) => b.count - a.count);
+
+                for (let i = 0; i < sorted.length; i++) grandTotal += sorted[i].count;
                 
-                const col0 = '#ffffff';
-                const col1 = '#d4edda';
-                const col2 = '#fff3cd';
-                const col3 = '#f8d7da';
+                const top = sorted.slice(0, maxSlices).map(r => [r.role, r.count]);
+                const others = sorted.slice(maxSlices);
+                
+                if (others.length > 0) {
+                    const otherSum = others.reduce((sum, item) => sum + item.count, 0);
+                    top.push(['Other', otherSum]);
+                }
 
-                chartElement.style.background = `conic-gradient(
-                    ${col0} 0% ${c0}%, 
-                    ${col1} ${c0}% ${c1}%, 
-                    ${col2} ${c1}% ${c2}%, 
-                    ${col3} ${c2}% 100%
-                )`;
+                const chartElement = document.getElementById('rolePieChart');
+                const legendElement = document.getElementById('rolePieLegend');
+                legendElement.innerHTML = ''; 
+
+                if (grandTotal === 0) {
+                    chartElement.style.background = 'conic-gradient(#e9ecef 0% 100%)';
+                    const msg = document.createElement('span');
+                    msg.textContent = "No events found.";
+                    legendElement.appendChild(msg);
+                    return;
+                }
+
+                const palette = ['#007bff', '#28a745', '#ffc107', '#dc3545', '#17a2b8', '#6f42c1', '#fd7e14'];
+                let gradientStops = [];
+                let currentPercent = 0;
+                const frag = document.createDocumentFragment();
+
+                for (let i = 0; i < top.length; i++) {
+                    const [roleName, count] = top[i];
+                    const percentage = (count / grandTotal) * 100;
+                    const color = palette[i % palette.length];
+
+                    gradientStops.push(`${color} ${currentPercent}% ${currentPercent + percentage}%`);
+                    currentPercent += percentage;
+
+                    const legItem = document.createElement('div'); legItem.className = 'legend-item';
+                    const box = document.createElement('div'); box.className = 'color-box'; box.style.backgroundColor = color;
+                    const txt = document.createElement('span'); txt.textContent = `${roleName} - `; txt.title = roleName; 
+                    const strg = document.createElement('strong'); strg.textContent = count; txt.appendChild(strg);
+                    legItem.appendChild(box); legItem.appendChild(txt); frag.appendChild(legItem);
+                }
+
+                chartElement.style.background = `conic-gradient(${gradientStops.join(', ')})`;
+                legendElement.appendChild(frag);
             }
 
             filterUserDropdown(val) {
@@ -446,7 +759,7 @@
                 const exclude = document.getElementById('excludeOsUserAppsCb').checked;
                 if(!user) return;
 
-                let userLogs = this.rawData.filter(r => r.userName === user);
+                let userLogs = this.rawData.filter(r => r.userName === user || r.userName.toLowerCase().endsWith(`\\${user.toLowerCase()}`));
                 if(exclude) userLogs = userLogs.filter(r => r.publisher !== 'Microsoft Windows');
 
                 const map = new Map();
@@ -505,10 +818,37 @@
                     const tr = document.createElement('tr');
                     tr.className = `row-cat-${i.category}`;
                     
-                    const cols = [i.userName, i.count, i.uniqueAppCount, i.daily.toFixed(2), i.weekly.toFixed(2), i.monthly.toFixed(2)];
+                    // Added both Global and Active daily into the UI row map
+                    const cols = [i.userName, i.technical, i.role, i.count, i.uniqueAppCount, i.globalDaily.toFixed(2), i.activeDaily.toFixed(2), i.weekly.toFixed(2), i.monthly.toFixed(2)];
                     for (let j=0; j<cols.length; j++) {
                         const td = document.createElement('td');
-                        if (j>0) td.className = 'num-col';
+                        if (j === 1) td.className = 'text-center'; 
+                        if (j > 2) td.className = 'num-col';       
+                        td.textContent = cols[j];
+                        tr.appendChild(td);
+                    }
+                    f.appendChild(tr);
+                }
+                tbody.appendChild(f);
+                state.displayLimit += state.chunkSize;
+            }
+
+            renderRolesChunk() {
+                const state = this.rolesTableState;
+                const tbody = document.getElementById('rolesUsageTbody');
+                if (state.displayLimit >= state.currentData.length) return;
+                const chunk = state.currentData.slice(state.displayLimit, state.displayLimit + state.chunkSize);
+                const f = document.createDocumentFragment();
+                
+                for (let i of chunk) {
+                    const tr = document.createElement('tr');
+                    tr.className = `row-cat-${i.category}`;
+                    
+                    // Added both Global and Active daily into the UI row map
+                    const cols = [i.role, i.count, i.uniqueAppCount, i.globalDaily.toFixed(2), i.activeDaily.toFixed(2), i.weekly.toFixed(2), i.monthly.toFixed(2)];
+                    for (let j=0; j<cols.length; j++) {
+                        const td = document.createElement('td');
+                        if (j > 0) td.className = 'num-col';       
                         td.textContent = cols[j];
                         tr.appendChild(td);
                     }
@@ -530,9 +870,9 @@
             }
 
             generateReports() {
-                // Initialize the tables; Section 4 (Event Type Chart) has been securely removed.
                 this.updateGlobalAppsTable();
                 this.updateUsersTable();
+                this.updateRolesTable();
             }
         }
 
