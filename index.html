@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EPM Lean Analyzer</title>
+    <style>
+        :root {
+            --bg-color: #f4f4f9;
+            --text-color: #333;
+            --border-color: #ccc;
+            --header-bg: #e9ecef;
+            --font-family: system-ui, -apple-system, sans-serif;
+            
+            /* Category Colors */
+            --cat-0: #ffffff; /* White */
+            --cat-1: #d4edda; /* Light Green */
+            --cat-2: #fff3cd; /* Light Orange / Yellow */
+            --cat-3: #f8d7da; /* Light Red */
+        }
+        body { font-family: var(--font-family); background-color: var(--bg-color); color: var(--text-color); max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .panel { background: #fff; border: 1px solid var(--border-color); border-radius: 4px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        
+        .table-container { margin-top: 15px; max-height: 350px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 4px; }
+        table { width: 100%; border-collapse: collapse; text-align: left; table-layout: auto; }
+        th, td { padding: 8px; border-bottom: 1px solid var(--border-color); font-size: 0.85em; word-break: break-word; }
+        th { background-color: var(--header-bg); cursor: pointer; position: sticky; top: 0; z-index: 10; user-select: none; white-space: nowrap; }
+        th:hover { background-color: #d1d5db; }
+        .sort-icon { margin-left: 5px; font-size: 0.8em; }
+        .num-col { text-align: right; }
+        
+        select, input[type="file"], input[type="text"] { padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; }
+        .file-intake-row { display: flex; align-items: center; justify-content: space-between; margin-top: 15px; flex-wrap: wrap; gap: 10px; }
+        .date-range-text { font-size: 0.9em; color: #555; font-style: italic; font-weight: 500; }
+        .controls-row { display: flex; align-items: center; gap: 15px; margin-top: 10px; padding-bottom: 15px; border-bottom: 1px dashed var(--border-color); flex-wrap: wrap; }
+        .search-select-wrapper { display: flex; align-items: center; gap: 10px; }
+        
+        /* Row Categorization Classes */
+        .row-cat-0 { background-color: var(--cat-0); }
+        .row-cat-1 { background-color: var(--cat-1); }
+        .row-cat-2 { background-color: var(--cat-2); }
+        .row-cat-3 { background-color: var(--cat-3); }
+        .row-cat-0:hover, .row-cat-1:hover, .row-cat-2:hover, .row-cat-3:hover { filter: brightness(0.95); }
+
+        /* Overview Pie Chart Layout */
+        .overview-layout { display: flex; align-items: center; gap: 40px; margin-top: 15px; flex-wrap: wrap; }
+        .pie-chart {
+            width: 150px; height: 150px; border-radius: 50%;
+            border: 1px solid var(--border-color);
+            background: conic-gradient(#e9ecef 0% 100%); 
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .pie-legend { display: flex; flex-direction: column; gap: 8px; font-size: 0.9em; }
+        .legend-item { display: flex; align-items: center; gap: 10px; }
+        .color-box { width: 16px; height: 16px; border: 1px solid #aaa; border-radius: 3px; }
+
+        #dashboard { display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="panel">
+        <h2>EPM Data Intake</h2>
+        <p>Select your EPM CSV report. (Filtering for "ElevationRequest" and "Trust" events only)</p>
+        <div class="file-intake-row">
+            <input type="file" id="csvFileInput" accept=".csv" />
+            <span id="reportDateRange" class="date-range-text"></span>
+        </div>
+    </div>
+
+    <div id="dashboard">
+        <div class="panel" id="overviewPanel">
+            <h3>Overview: User Risk & Activity Classification</h3>
+            <p style="font-size: 0.85em; color: #666; margin-top: -10px;">Based on Average Daily Events for the filtered user subset.</p>
+            <div class="overview-layout">
+                <div id="userPieChart" class="pie-chart"></div>
+                <div class="pie-legend">
+                    <div class="legend-item"><div class="color-box" style="background-color: var(--cat-0);"></div> <span>0 Events (Inactive) - <strong id="lbl-cat-0">0</strong></span></div>
+                    <div class="legend-item"><div class="color-box" style="background-color: var(--cat-1);"></div> <span><= 1 Event/Day (Low) - <strong id="lbl-cat-1">0</strong></span></div>
+                    <div class="legend-item"><div class="color-box" style="background-color: var(--cat-2);"></div> <span>2-5 Events/Day (Medium) - <strong id="lbl-cat-2">0</strong></span></div>
+                    <div class="legend-item"><div class="color-box" style="background-color: var(--cat-3);"></div> <span>> 5 Events/Day (High) - <strong id="lbl-cat-3">0</strong></span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>1. Global Applications</h3>
+            <div class="controls-row">
+                <input type="text" id="appSearchInput" placeholder="Search applications, publishers, details..." style="width: 300px;" />
+                <div>
+                    <input type="checkbox" id="excludeOsCb" />
+                    <label for="excludeOsCb">Exclude OS Application (Microsoft Windows)</label>
+                </div>
+            </div>
+            <div class="table-container" id="appsTableContainer">
+                <table id="topAppsTable">
+                    <thead>
+                        <tr>
+                            <th data-sort="fileName">File Name <span class="sort-icon"></span></th>
+                            <th data-sort="displayName">Display Name <span class="sort-icon"></span></th>
+                            <th data-sort="publisher">Publisher <span class="sort-icon"></span></th>
+                            <th data-sort="company">Company <span class="sort-icon"></span></th>
+                            <th data-sort="fileDescription">File Description <span class="sort-icon"></span></th>
+                            <th data-sort="productName">Product Name <span class="sort-icon"></span></th>
+                            <th data-sort="count" class="num-col">Events <span class="sort-icon">▼</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="topAppsTbody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>2. Users Usage (Active Averages)</h3>
+            <div class="controls-row">
+                <input type="text" id="userSearchInput" placeholder="Search user names..." style="width: 250px;" />
+            </div>
+            <div class="table-container" id="usersTableContainer">
+                <table id="usersUsageTable">
+                    <thead>
+                        <tr>
+                            <th data-sort="userName">User Name <span class="sort-icon"></span></th>
+                            <th data-sort="count" class="num-col">Total Events <span class="sort-icon">▼</span></th>
+                            <th data-sort="uniqueAppCount" class="num-col">Unique Apps <span class="sort-icon"></span></th>
+                            <th data-sort="daily" class="num-col" title="Average per active day">Daily Avg <span class="sort-icon"></span></th>
+                            <th data-sort="weekly" class="num-col" title="Average per active week">Weekly Avg <span class="sort-icon"></span></th>
+                            <th data-sort="monthly" class="num-col" title="Average per active month">Monthly Avg <span class="sort-icon"></span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="usersUsageTbody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>3. Applications by Users</h3>
+            <div class="controls-row">
+                <div class="search-select-wrapper">
+                    <input type="text" id="userDropdownSearch" placeholder="Find user in list..." style="width: 180px;" />
+                    <select id="userSelector" style="width: 200px;"></select>
+                </div>
+                <div>
+                    <input type="checkbox" id="excludeOsUserAppsCb" />
+                    <label for="excludeOsUserAppsCb">Exclude OS Application (Microsoft Windows)</label>
+                </div>
+            </div>
+            <div class="table-container" id="userAppsTableContainer">
+                <table id="userAppsTable">
+                    <thead>
+                        <tr>
+                            <th data-sort="fileName">File Name <span class="sort-icon"></span></th>
+                            <th data-sort="displayName">Display Name <span class="sort-icon"></span></th>
+                            <th data-sort="publisher">Publisher <span class="sort-icon"></span></th>
+                            <th data-sort="company">Company <span class="sort-icon"></span></th>
+                            <th data-sort="fileDescription">File Description <span class="sort-icon"></span></th>
+                            <th data-sort="productName">Product Name <span class="sort-icon"></span></th>
+                            <th data-sort="count" class="num-col">Events <span class="sort-icon">▼</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="userAppsTbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class EPMAnalyzer {
+            constructor() {
+                this.rawData = [];
+                
+                this.appsTableState = { sortCol: 'count', sortAsc: false, currentData: [], displayLimit: 0, chunkSize: 10 };
+                this.usersTableState = { sortCol: 'count', sortAsc: false, currentData: [], displayLimit: 0, chunkSize: 10 };
+                this.userSpecificState = { sortCol: 'count', sortAsc: false, currentData: [], displayLimit: 0, chunkSize: 10 };
+                
+                this.bindEvents();
+            }
+
+            bindEvents() {
+                document.getElementById('csvFileInput').addEventListener('change', (e) => this.handleFile(e));
+                
+                document.getElementById('excludeOsCb').addEventListener('change', () => this.updateGlobalAppsTable());
+                document.getElementById('appSearchInput').addEventListener('input', () => this.updateGlobalAppsTable());
+                document.getElementById('appsTableContainer').addEventListener('scroll', (e) => this.handleScroll(e.target, this.appsTableState, () => this.renderAppsChunk('topAppsTbody', this.appsTableState)));
+                document.querySelectorAll('#topAppsTable th').forEach(th => th.addEventListener('click', (e) => this.handleSort(e.currentTarget, 'topAppsTable', this.appsTableState, () => this.updateGlobalAppsTable())));
+
+                document.getElementById('userSearchInput').addEventListener('input', () => this.updateUsersTable());
+                document.getElementById('usersTableContainer').addEventListener('scroll', (e) => this.handleScroll(e.target, this.usersTableState, () => this.renderUsersChunk()));
+                document.querySelectorAll('#usersUsageTable th').forEach(th => th.addEventListener('click', (e) => this.handleSort(e.currentTarget, 'usersUsageTable', this.usersTableState, () => this.updateUsersTable())));
+
+                document.getElementById('userDropdownSearch').addEventListener('input', (e) => this.filterUserDropdown(e.target.value));
+                document.getElementById('userSelector').addEventListener('change', () => this.updateUserSpecificTable());
+                document.getElementById('excludeOsUserAppsCb').addEventListener('change', () => this.updateUserSpecificTable());
+                document.getElementById('userAppsTableContainer').addEventListener('scroll', (e) => this.handleScroll(e.target, this.userSpecificState, () => this.renderAppsChunk('userAppsTbody', this.userSpecificState)));
+                document.querySelectorAll('#userAppsTable th').forEach(th => th.addEventListener('click', (e) => this.handleSort(e.currentTarget, 'userAppsTable', this.userSpecificState, () => this.updateUserSpecificTable())));
+            }
+
+            handleFile(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => this.processData(e.target.result);
+                reader.readAsText(file);
+            }
+
+            processData(csvText) {
+                const lines = csvText.split(/\r?\n/);
+                if (lines.length < 2) return;
+                const headers = this.parseCSVRow(lines[0]);
+                
+                const indices = {
+                    fileName: headers.findIndex(h => h.includes('File Name')),
+                    userName: headers.findIndex(h => h.includes('User Name')),
+                    eventType: headers.findIndex(h => h.includes('Event Type')),
+                    publisher: headers.findIndex(h => h.includes('Publisher')),
+                    eventDate: headers.findIndex(h => h.includes('Last Event Date')),
+                    displayName: headers.findIndex(h => h.includes('Display Name')),
+                    company: headers.findIndex(h => h.includes('Company')),
+                    fileDescription: headers.findIndex(h => h.includes('File Description')),
+                    productName: headers.findIndex(h => h.includes('Product Name')),
+                    eventCount: headers.findIndex(h => h.includes('Event Count'))
+                };
+
+                this.rawData = []; 
+                let minT = Infinity, maxT = -Infinity;
+
+                for (let i = 1; i < lines.length; i++) {
+                    if (!lines[i].trim()) continue;
+                    const row = this.parseCSVRow(lines[i]);
+                    
+                    // --- SECURITY/PERFORMANCE: Gatekeeper Filtering ---
+                    let rawEventType = '';
+                    if (indices.eventType !== -1) {
+                        rawEventType = (row[indices.eventType] || '').trim().toLowerCase();
+                    }
+                    
+                    // Drop the row instantly if it is not an exact whitelist match
+                    if (rawEventType !== 'elevationrequest' && rawEventType !== 'trust') {
+                        continue; 
+                    }
+
+                    const rawDate = row[indices.eventDate] || '';
+                    let dayB = '', monthB = '', weekB = 0;
+
+                    if (rawDate) {
+                        const pt = Date.parse(rawDate.replace(' ', 'T'));
+                        if (!isNaN(pt)) { 
+                            if(pt < minT) minT = pt; 
+                            if(pt > maxT) maxT = pt; 
+                            dayB = rawDate.substring(0, 10);
+                            monthB = rawDate.substring(0, 7);
+                            weekB = Math.floor(pt / 604800000); 
+                        }
+                    }
+
+                    let actualEventCount = 1; 
+                    if (indices.eventCount !== -1) {
+                        const rawCount = parseInt(row[indices.eventCount], 10);
+                        if (!isNaN(rawCount) && rawCount > 0) {
+                            actualEventCount = rawCount;
+                        }
+                    }
+
+                    // Notice we completely removed "eventType" from this object.
+                    // If we aren't showing it or filtering by it downstream, we don't store it in RAM.
+                    this.rawData.push({
+                        fileName: (row[indices.fileName] || 'unknown').toLowerCase(), 
+                        userName: row[indices.userName] || 'Unknown',
+                        publisher: row[indices.publisher] || 'Unknown',
+                        displayName: row[indices.displayName] || 'Unknown',
+                        company: row[indices.company] || 'Unknown',
+                        fileDescription: row[indices.fileDescription] || 'Unknown',
+                        productName: row[indices.productName] || 'Unknown',
+                        dayBucket: dayB,
+                        weekBucket: weekB,
+                        monthBucket: monthB,
+                        eventCount: actualEventCount 
+                    });
+                }
+
+                if (minT !== Infinity) {
+                    document.getElementById('reportDateRange').textContent = `Range: ${new Date(minT).toLocaleString()} to ${new Date(maxT).toLocaleString()}`;
+                } else {
+                    document.getElementById('reportDateRange').textContent = `No valid events found in report.`;
+                }
+
+                document.getElementById('dashboard').style.display = 'block';
+                this.generateReports();
+            }
+
+            parseCSVRow(t){
+                let r=[], c='', q=false;
+                for(let i=0; i<t.length; i++){
+                    if(t[i]==='"') q=!q;
+                    else if(t[i]===',' && !q){ r.push(c.trim().replace(/^"|"$/g,'')); c=''; }
+                    else c+=t[i];
+                }
+                r.push(c.trim().replace(/^"|"$/g,'')); return r;
+            }
+
+            handleSort(th, tableId, state, cb) {
+                const key = th.getAttribute('data-sort');
+                state.sortAsc = (state.sortCol === key) ? !state.sortAsc : (key !== 'count' && key !== 'uniqueAppCount');
+                state.sortCol = key;
+                document.querySelectorAll(`#${tableId} th .sort-icon`).forEach(s => s.textContent = '');
+                th.querySelector('.sort-icon').textContent = state.sortAsc ? '▲' : '▼';
+                cb();
+            }
+
+            handleScroll(el, state, cb) { if (el.scrollTop + el.clientHeight >= el.scrollHeight - 5) cb(); }
+
+            sort(data, state) {
+                data.sort((a,b) => {
+                    let vA = a[state.sortCol], vB = b[state.sortCol];
+                    if (typeof vA === 'string') { vA=vA.toLowerCase(); vB=vB.toLowerCase(); }
+                    return (vA < vB) ? (state.sortAsc ? -1 : 1) : (vA > vB) ? (state.sortAsc ? 1 : -1) : 0;
+                });
+            }
+
+            updateGlobalAppsTable() {
+                const exclude = document.getElementById('excludeOsCb').checked;
+                const search = document.getElementById('appSearchInput').value.toLowerCase();
+                let filtered = exclude ? this.rawData.filter(r => r.publisher !== 'Microsoft Windows') : this.rawData;
+                
+                const map = new Map();
+                for (let r of filtered) {
+                    let e = map.get(r.fileName);
+                    if(e) { e.count += r.eventCount; } 
+                    else {
+                        map.set(r.fileName, { 
+                            fileName: r.fileName, publisher: r.publisher, displayName: r.displayName,
+                            company: r.company, fileDescription: r.fileDescription, productName: r.productName,
+                            count: r.eventCount 
+                        });
+                    }
+                }
+                
+                let agg = Array.from(map.values());
+                if(search) {
+                    agg = agg.filter(i => 
+                        i.fileName.includes(search) || i.publisher.toLowerCase().includes(search) ||
+                        i.displayName.toLowerCase().includes(search) || i.company.toLowerCase().includes(search) ||
+                        i.fileDescription.toLowerCase().includes(search) || i.productName.toLowerCase().includes(search)
+                    );
+                }
+                
+                this.sort(agg, this.appsTableState);
+                this.appsTableState.currentData = agg;
+                this.appsTableState.displayLimit = 0;
+                document.getElementById('topAppsTbody').innerHTML = '';
+                this.renderAppsChunk('topAppsTbody', this.appsTableState);
+            }
+
+            updateUsersTable() {
+                const search = document.getElementById('userSearchInput').value.toLowerCase();
+                const map = new Map();
+                
+                for (let r of this.rawData) {
+                    let e = map.get(r.userName);
+                    if (!e) {
+                        e = { userName: r.userName, count: 0, uSet: new Set(), dSet: new Set(), wSet: new Set(), mSet: new Set() };
+                        map.set(r.userName, e);
+                    }
+                    e.count += r.eventCount; 
+                    e.uSet.add(r.fileName);
+                    if (r.dayBucket) e.dSet.add(r.dayBucket);
+                    if (r.weekBucket) e.wSet.add(r.weekBucket);
+                    if (r.monthBucket) e.mSet.add(r.monthBucket);
+                }
+
+                let agg = Array.from(map.values()).map(u => {
+                    u.uniqueAppCount = u.uSet.size; 
+                    u.daily = u.count / (u.dSet.size || 1);
+                    u.weekly = u.count / (u.wSet.size || 1);
+                    u.monthly = u.count / (u.mSet.size || 1);
+                    
+                    if (u.daily <= 0) u.category = 0;
+                    else if (u.daily <= 1) u.category = 1;
+                    else if (u.daily <= 5) u.category = 2;
+                    else u.category = 3;
+
+                    delete u.uSet; delete u.dSet; delete u.wSet; delete u.mSet;
+                    return u;
+                });
+
+                if(search) agg = agg.filter(u => u.userName.toLowerCase().includes(search));
+                
+                this.renderOverviewPieChart(agg);
+
+                this.sort(agg, this.usersTableState);
+                this.usersTableState.currentData = agg;
+                this.usersTableState.displayLimit = 0;
+                document.getElementById('usersUsageTbody').innerHTML = '';
+                this.renderUsersChunk();
+                this.populateUserDropdown(agg.map(u => u.userName));
+            }
+
+            renderOverviewPieChart(usersData) {
+                let catCounts = [0, 0, 0, 0];
+                for (let i = 0; i < usersData.length; i++) {
+                    catCounts[usersData[i].category]++;
+                }
+
+                for (let i = 0; i <= 3; i++) {
+                    document.getElementById(`lbl-cat-${i}`).textContent = catCounts[i];
+                }
+
+                const total = usersData.length;
+                const chartElement = document.getElementById('userPieChart');
+
+                if (total === 0) {
+                    chartElement.style.background = 'conic-gradient(#e9ecef 0% 100%)';
+                    return;
+                }
+
+                const p0 = (catCounts[0] / total) * 100;
+                const p1 = (catCounts[1] / total) * 100;
+                const p2 = (catCounts[2] / total) * 100;
+
+                const c0 = p0;
+                const c1 = c0 + p1;
+                const c2 = c1 + p2;
+                
+                const col0 = '#ffffff';
+                const col1 = '#d4edda';
+                const col2 = '#fff3cd';
+                const col3 = '#f8d7da';
+
+                chartElement.style.background = `conic-gradient(
+                    ${col0} 0% ${c0}%, 
+                    ${col1} ${c0}% ${c1}%, 
+                    ${col2} ${c1}% ${c2}%, 
+                    ${col3} ${c2}% 100%
+                )`;
+            }
+
+            filterUserDropdown(val) {
+                const select = document.getElementById('userSelector');
+                const term = val.toLowerCase();
+                for (let opt of select.options) {
+                    opt.style.display = opt.text.toLowerCase().includes(term) ? '' : 'none';
+                }
+            }
+
+            updateUserSpecificTable() {
+                const user = document.getElementById('userSelector').value;
+                const exclude = document.getElementById('excludeOsUserAppsCb').checked;
+                if(!user) return;
+
+                let userLogs = this.rawData.filter(r => r.userName === user);
+                if(exclude) userLogs = userLogs.filter(r => r.publisher !== 'Microsoft Windows');
+
+                const map = new Map();
+                for (let r of userLogs) {
+                    let e = map.get(r.fileName);
+                    if(e) { e.count += r.eventCount; } 
+                    else {
+                        map.set(r.fileName, { 
+                            fileName: r.fileName, publisher: r.publisher, displayName: r.displayName,
+                            company: r.company, fileDescription: r.fileDescription, productName: r.productName,
+                            count: r.eventCount 
+                        });
+                    }
+                }
+                
+                let agg = Array.from(map.values());
+                this.sort(agg, this.userSpecificState);
+                
+                this.userSpecificState.currentData = agg;
+                this.userSpecificState.displayLimit = 0;
+                document.getElementById('userAppsTbody').innerHTML = '';
+                this.renderAppsChunk('userAppsTbody', this.userSpecificState);
+            }
+
+            renderAppsChunk(tbodyId, state) {
+                const tbody = document.getElementById(tbodyId);
+                if (state.displayLimit >= state.currentData.length) return;
+                const chunk = state.currentData.slice(state.displayLimit, state.displayLimit + state.chunkSize);
+                const f = document.createDocumentFragment();
+                
+                for (let i of chunk) {
+                    const tr = document.createElement('tr');
+                    const textCols = [i.fileName, i.displayName, i.publisher, i.company, i.fileDescription, i.productName];
+                    for (let colText of textCols) {
+                        const td = document.createElement('td');
+                        td.textContent = colText;
+                        tr.appendChild(td);
+                    }
+                    const tdCount = document.createElement('td');
+                    tdCount.className = 'num-col';
+                    tdCount.textContent = i.count;
+                    tr.appendChild(tdCount);
+                    f.appendChild(tr);
+                }
+                tbody.appendChild(f);
+                state.displayLimit += state.chunkSize;
+            }
+
+            renderUsersChunk() {
+                const state = this.usersTableState;
+                const tbody = document.getElementById('usersUsageTbody');
+                if (state.displayLimit >= state.currentData.length) return;
+                const chunk = state.currentData.slice(state.displayLimit, state.displayLimit + state.chunkSize);
+                const f = document.createDocumentFragment();
+                for (let i of chunk) {
+                    const tr = document.createElement('tr');
+                    tr.className = `row-cat-${i.category}`;
+                    
+                    const cols = [i.userName, i.count, i.uniqueAppCount, i.daily.toFixed(2), i.weekly.toFixed(2), i.monthly.toFixed(2)];
+                    for (let j=0; j<cols.length; j++) {
+                        const td = document.createElement('td');
+                        if (j>0) td.className = 'num-col';
+                        td.textContent = cols[j];
+                        tr.appendChild(td);
+                    }
+                    f.appendChild(tr);
+                }
+                tbody.appendChild(f);
+                state.displayLimit += state.chunkSize;
+            }
+
+            populateUserDropdown(users) {
+                const s = document.getElementById('userSelector');
+                const current = s.value;
+                s.innerHTML = '';
+                users.sort().forEach(u => {
+                    const o = document.createElement('option'); o.value = u; o.textContent = u; s.appendChild(o);
+                });
+                if(current) s.value = current;
+                if(!s.value && users.length > 0) { s.selectedIndex = 0; this.updateUserSpecificTable(); }
+            }
+
+            generateReports() {
+                // Initialize the tables; Section 4 (Event Type Chart) has been securely removed.
+                this.updateGlobalAppsTable();
+                this.updateUsersTable();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => new EPMAnalyzer());
+    </script>
+</body>
+</html>
