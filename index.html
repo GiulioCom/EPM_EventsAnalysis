@@ -76,7 +76,7 @@
 <body>
 
     <div class="panel">
-        <h2>EPM Data Intake</h2>
+        <h2>EPM Events Analysis</h2>
         <p>Provide Events first; optionally enrich with User Roles.</p>
         <div class="file-intake-row">
             <div class="intake-group">
@@ -127,10 +127,14 @@
 
                 <div class="chart-box">
                     <h4>Role Risk Classification (Active Daily)</h4>
-                    <div class="pie-container">
-                        <div id="roleRiskPieChart" class="pie-chart"></div>
-                        <div id="roleRiskLegend" class="pie-legend"></div>                     </div>
-                </div>                
+                    <div class="bar-chart-container" id="roleRiskBarChart"></div>
+                </div>
+
+                <div class="chart-box">
+                    <h4>Top 15 Requested Applications</h4>
+                    <div class="bar-chart-container" id="topAppsBarChart">
+                        </div>
+                </div>
 
             </div>
         </div>
@@ -582,6 +586,8 @@
                     );
                 }
                 
+                this.renderTopAppsBarChart(agg);
+                
                 this.sort(agg, this.appsTableState);
                 this.appsTableState.currentData = agg;
                 this.appsTableState.displayLimit = 0;
@@ -700,7 +706,8 @@
                 }
 
                 this.renderRolePieChart(agg);
-                this.renderRoleRiskPieChart(agg);
+                //this.renderRoleRiskPieChart(agg);
+                this.renderRoleRiskBarChart(agg);
 
                 this.sort(agg, this.rolesTableState);
                 this.rolesTableState.currentData = agg;
@@ -925,6 +932,135 @@
                 for (let opt of select.options) {
                     opt.style.display = opt.text.toLowerCase().includes(term) ? '' : 'none';
                 }
+            }
+
+            renderRoleRiskBarChart(rolesData) {
+                const maxSlices = this.maxChartSlices; 
+                const container = document.getElementById('roleRiskBarChart');
+                container.innerHTML = ''; 
+
+                // 1. Sort roles by Active Daily Average (highest to lowest)
+                const sorted = [...rolesData].sort((a, b) => b.activeDaily - a.activeDaily);
+                
+                // 2. Take the top N roles
+                const top = sorted.slice(0, maxSlices);
+                
+                if (top.length === 0) {
+                    container.textContent = "No data available.";
+                    return;
+                }
+
+                // 3. Find the maximum value so we can calculate the 100% width scale
+                // We use Math.max to ensure the highest bar fills the track completely
+                const maxAvg = Math.max(...top.map(r => r.activeDaily));
+                const scaleMax = maxAvg > 0 ? maxAvg : 1; 
+
+                const frag = document.createDocumentFragment();
+
+                for (let i = 0; i < top.length; i++) {
+                    const r = top[i];
+                    
+                    // Calculate how wide this specific bar should be (0% to 100%)
+                    const widthPercent = (r.activeDaily / scaleMax) * 100;
+                    
+                    // Create the Row wrapper
+                    const row = document.createElement('div');
+                    row.className = 'bar-row';
+                    
+                    // Add the Role Name label
+                    const label = document.createElement('div');
+                    label.className = 'bar-label';
+                    label.textContent = r.role;
+                    label.title = r.role; // Shows full name on hover if truncated
+
+                    // Create the Track (the gray background)
+                    const track = document.createElement('div');
+                    track.className = 'bar-track';
+                    
+                    // Create the Colored Fill! 
+                    // This pulls your exact pastel CSS variable based on the role's risk category!
+                    const fill = document.createElement('div');
+                    fill.className = 'bar-fill';
+                    fill.style.width = `${widthPercent}%`;
+                    fill.style.backgroundColor = `var(--cat-${r.category})`;
+                    
+                    track.appendChild(fill);
+
+                    // Add the numeric value on the right
+                    const valLabel = document.createElement('div');
+                    valLabel.className = 'bar-value';
+                    valLabel.textContent = r.activeDaily.toFixed(1);
+
+                    // Assemble the row and push to fragment
+                    row.appendChild(label);
+                    row.appendChild(track);
+                    row.appendChild(valLabel);
+                    frag.appendChild(row);
+                }
+
+                container.appendChild(frag);
+            }
+
+            renderTopAppsBarChart(appsData) {
+                const container = document.getElementById('topAppsBarChart');
+                container.innerHTML = ''; 
+
+                // 1. Sort apps strictly by total event count (highest to lowest)
+                const sorted = [...appsData].sort((a, b) => b.count - a.count);
+                
+                // 2. Take the Top 15
+                const top = sorted.slice(0, 15);
+                
+                if (top.length === 0) {
+                    container.textContent = "No data available.";
+                    return;
+                }
+
+                // 3. Find the maximum count to scale the 100% width of the bars
+                const maxCount = top[0].count; // Array is sorted, so index 0 is the highest
+                const scaleMax = maxCount > 0 ? maxCount : 1; 
+
+                const frag = document.createDocumentFragment();
+
+                for (let i = 0; i < top.length; i++) {
+                    const app = top[i];
+                    const widthPercent = (app.count / scaleMax) * 100;
+                    
+                    const row = document.createElement('div');
+                    row.className = 'bar-row';
+                    
+                    // App Label (Preferring Product Name, falling back to File Name)
+                    const label = document.createElement('div');
+                    label.className = 'bar-label';
+                    label.style.width = '140px'; // Made slightly wider for long software names
+                    const displayName = (app.displayName && app.displayName !== 'Unknown') ? app.displayName : app.fileName;
+                    label.textContent = displayName;
+                    label.title = displayName; // Tooltip for truncated names
+
+                    // Track
+                    const track = document.createElement('div');
+                    track.className = 'bar-track';
+                    
+                    // Fill (Using a soft pastel blue to match your aesthetic)
+                    const fill = document.createElement('div');
+                    fill.className = 'bar-fill';
+                    fill.style.width = `${widthPercent}%`;
+                    fill.style.backgroundColor = 'hsl(210, 75%, 80%)'; // Pastel Blue
+                    
+                    track.appendChild(fill);
+
+                    // Numeric Value
+                    const valLabel = document.createElement('div');
+                    valLabel.className = 'bar-value';
+                    valLabel.textContent = app.count;
+
+                    row.appendChild(label);
+                    row.appendChild(track);
+                    row.appendChild(valLabel);
+                    frag.appendChild(row);
+                }
+
+                container.appendChild(frag);
             }
 
             updateUserSpecificTable() {
