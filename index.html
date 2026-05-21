@@ -69,6 +69,14 @@
         .bar-track { flex: 1; background-color: #e9ecef; border-radius: 3px; height: 18px; border: 1px solid var(--border-color); overflow: hidden; }
         .bar-fill { height: 100%; transition: width 0.3s ease; border-right: 1px solid rgba(0,0,0,0.1); }
         .bar-value { width: 45px; text-align: right; font-weight: bold; flex-shrink: 0; }
+
+        /* NEW: Heatmap Matrix Styles */
+        .heatmap-table { width: 100%; border-collapse: collapse; font-size: 0.85em; table-layout: fixed; }
+        .heatmap-table th, .heatmap-table td { border: 1px solid var(--border-color); padding: 8px; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .heatmap-table th { background-color: var(--header-bg); }
+        .heatmap-table td:first-child { text-align: left; font-weight: 500; background-color: #fafafa; }
+        .heatmap-cell { font-weight: bold; transition: filter 0.2s; }
+        .heatmap-cell:hover { filter: brightness(0.8); cursor: crosshair; }
         
         #dashboard { display: none; }
     </style>
@@ -132,15 +140,25 @@
 
                 <div class="chart-box">
                     <h4>Top 15 Requested Applications</h4>
-                    <div class="bar-chart-container" id="topAppsBarChart">
-                        </div>
+                    <div class="bar-chart-container" id="topAppsBarChart"></div>
                 </div>
 
             </div>
         </div>
 
         <div class="panel">
-            <h3>1. Global Applications</h3>
+            <h3>Cross-Analysis: Top Applications by Top Departments</h3>
+            <div id="heatmapContainer" style="overflow-x: auto; margin-top: 15px;"></div>
+        </div>
+
+        <div class="panel">
+            <h3>Department Breakdown: Top 5 Applications</h3>
+            <div class="overview-layout" id="dynamicDeptChartsContainer">
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>Global Applications</h3>
             <div class="controls-row">
                 <input type="text" id="appSearchInput" placeholder="Search applications, publishers, details..." style="width: 300px;" />
                 <div>
@@ -384,6 +402,9 @@
                 if (this.rawData.length > 0) {
                     this.updateUsersTable();
                     this.updateRolesTable();
+
+                    this.renderRoleAppHeatmap();
+                    this.renderDynamicDeptCharts();
                 }
             }
 
@@ -1063,6 +1084,208 @@
                 container.appendChild(frag);
             }
 
+            renderRoleAppHeatmap() {
+                const container = document.getElementById('heatmapContainer');
+                
+                // 1. Dictionaries for the 2D mapping
+                const roleCounts = new Map(); // For finding Top Roles overall
+                const roleAppCounts = new Map(); // The actual matrix data: Role -> App -> Count
+
+                // 2. Loop the raw data to build our dictionaries
+                for (let r of this.rawData) {
+                    let shortName = r.userName.includes('\\') ? r.userName.split('\\').pop() : r.userName;
+                    shortName = shortName.toLowerCase().trim();
+                    
+                    const roleInfo = this.rolesMap.get(shortName) || { role: 'Unassigned' };
+                    const roleName = roleInfo.role;
+                    
+                    // Using your preference for displayName (falling back to fileName if empty)
+                    const appName = (r.displayName && r.displayName !== 'Unknown') ? r.displayName : r.fileName;
+
+                    // Add to global role count
+                    roleCounts.set(roleName, (roleCounts.get(roleName) || 0) + r.eventCount);
+
+                    // Add to the 2D matrix
+                    if (!roleAppCounts.has(roleName)) roleAppCounts.set(roleName, new Map());
+                    const appMap = roleAppCounts.get(roleName);
+                    appMap.set(appName, (appMap.get(appName) || 0) + r.eventCount);
+                }
+
+                // 3. Extract exactly the Top 5 Roles
+                const topRoles = Array.from(roleCounts.entries())
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 5)
+                    .map(x => x[0]); // Keep just the names
+
+                if (topRoles.length === 0) {
+                    container.textContent = "No data available for Heatmap.";
+                    return;
+                }
+
+                // 4. Find the Top 8 Applications used specifically by these Top 5 Roles
+                const appTotalCounts = new Map();
+                for (let role of topRoles) {
+                    const appMap = roleAppCounts.get(role) || new Map();
+                    for (let [app, count] of appMap.entries()) {
+                        appTotalCounts.set(app, (appTotalCounts.get(app) || 0) + count);
+                    }
+                }
+                const topApps = Array.from(appTotalCounts.entries())
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 8) // Show top 8 apps to keep the table clean
+                    .map(x => x[0]);
+
+                // 5. Find the absolute highest value in any single cell (so we can scale the background color opacity)
+                let maxCellVal = 1;
+                for (let role of topRoles) {
+                    for (let app of topApps) {
+                        const val = roleAppCounts.get(role)?.get(app) || 0;
+                        if (val > maxCellVal) maxCellVal = val;
+                    }
+                }
+
+                // 6. Build the HTML Table
+                let tableHtml = `<table class="heatmap-table"><thead><tr><th style="width: 250px;">Application / Role</th>`;
+                
+                // Print Top Role Headers
+                topRoles.forEach(role => {
+                    tableHtml += `<th title="${role}">${role}</th>`;
+                });
+                tableHtml += `</tr></thead><tbody>`;
+
+                // Print Rows (Apps) and Cells (Counts)
+                topApps.forEach(app => {
+                    tableHtml += `<tr><td title="${app}">${app}</td>`;
+                    
+                    topRoles.forEach(role => {
+                        const count = roleAppCounts.get(role)?.get(app) || 0;
+                        
+                        // Color Math: Calculate opacity from 0.0 to 1.0. 
+                        // Base color is a pastel Blue (0, 123, 255). We add 0.05 so zero-values aren't totally invisible.
+                        const opacity = count > 0 ? (count / maxCellVal) * 0.85 + 0.15 : 0;
+                        const bgColor = count > 0 ? `rgba(0, 123, 255, ${opacity})` : 'transparent';
+                        
+                        // If the background is very dark, make the text white for readability
+                        const textColor = opacity > 0.5 ? '#ffffff' : 'inherit';
+                        const displayCount = count > 0 ? count : '-';
+
+                        tableHtml += `<td class="heatmap-cell" style="background-color: ${bgColor}; color: ${textColor};" title="${count} events for ${role} running ${app}">${displayCount}</td>`;
+                    });
+                    tableHtml += `</tr>`;
+                });
+
+                tableHtml += `</tbody></table>`;
+                container.innerHTML = tableHtml;
+            }
+
+            renderDynamicDeptCharts() {
+                const container = document.getElementById('dynamicDeptChartsContainer');
+                container.innerHTML = ''; // Clear previous renders
+
+                // 1. Calculate the Top Departments (Roles) by Total Events
+                const roleCounts = new Map();
+                for (let r of this.rawData) {
+                    let shortName = r.userName.includes('\\') ? r.userName.split('\\').pop() : r.userName;
+                    shortName = shortName.toLowerCase().trim();
+                    const roleInfo = this.rolesMap.get(shortName) || { role: 'Unassigned' };
+                    roleCounts.set(roleInfo.role, (roleCounts.get(roleInfo.role) || 0) + r.eventCount);
+                }
+
+                // Sort and slice to get just the Top 6 Role names
+                const topRoles = Array.from(roleCounts.entries())
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 6)
+                    .map(x => x[0]);
+
+                if (topRoles.length === 0) {
+                    container.textContent = "No data available.";
+                    return;
+                }
+
+                // 2. THE GENERATOR LOOP: Create a completely new chart for each Top Role
+                const frag = document.createDocumentFragment();
+
+                for (let role of topRoles) {
+                    // Filter and count the Top 5 Apps specifically for THIS role
+                    const appCounts = new Map();
+                    for (let r of this.rawData) {
+                        let shortName = r.userName.includes('\\') ? r.userName.split('\\').pop() : r.userName;
+                        const roleName = (this.rolesMap.get(shortName.toLowerCase().trim()) || { role: 'Unassigned' }).role;
+                        
+                        if (roleName === role) {
+                            const appName = (r.displayName && r.displayName !== 'Unknown') ? r.displayName : r.fileName;
+                            appCounts.set(appName, (appCounts.get(appName) || 0) + r.eventCount);
+                        }
+                    }
+
+                    const topAppsForRole = Array.from(appCounts.entries())
+                        .sort((a, b) => b[1] - a[1])
+                        .slice(0, 5); // We only want the Top 5 apps per chart
+
+                    if (topAppsForRole.length === 0) continue;
+
+                    // 3. DYNAMIC HTML CONSTRUCTION
+                    // Build the <div class="chart-box">
+                    const chartBox = document.createElement('div');
+                    chartBox.className = 'chart-box';
+
+                    // Build the Title
+                    const title = document.createElement('h4');
+                    title.textContent = `Top Apps: ${role}`;
+                    chartBox.appendChild(title);
+
+                    // Build the Bar Chart Container
+                    const barContainer = document.createElement('div');
+                    barContainer.className = 'bar-chart-container';
+
+                    // Math for the 100% scale (highest app count for THIS role)
+                    const maxCount = topAppsForRole[0][1];
+                    const scaleMax = maxCount > 0 ? maxCount : 1;
+
+                    // 4. Draw the actual bars
+                    for (let i = 0; i < topAppsForRole.length; i++) {
+                        const [appName, count] = topAppsForRole[i];
+                        const widthPercent = (count / scaleMax) * 100;
+                        
+                        const row = document.createElement('div');
+                        row.className = 'bar-row';
+                        
+                        const label = document.createElement('div');
+                        label.className = 'bar-label';
+                        label.style.width = '130px';
+                        label.textContent = appName;
+                        label.title = appName;
+
+                        const track = document.createElement('div');
+                        track.className = 'bar-track';
+                        
+                        const fill = document.createElement('div');
+                        fill.className = 'bar-fill';
+                        fill.style.width = `${widthPercent}%`;
+                        // Using a pastel purple for departmental breakdowns
+                        fill.style.backgroundColor = 'hsl(260, 75%, 80%)'; 
+                        
+                        track.appendChild(fill);
+
+                        const valLabel = document.createElement('div');
+                        valLabel.className = 'bar-value';
+                        valLabel.textContent = count;
+
+                        row.appendChild(label);
+                        row.appendChild(track);
+                        row.appendChild(valLabel);
+                        barContainer.appendChild(row);
+                    }
+
+                    // Attach the bars to the chart box, and the chart box to the memory fragment
+                    chartBox.appendChild(barContainer);
+                    frag.appendChild(chartBox);
+                }
+
+                // Inject all 5 newly created charts into the DOM at exactly the same time
+                container.appendChild(frag);
+            }
+
             updateUserSpecificTable() {
                 const user = document.getElementById('userSelector').value;
                 const exclude = document.getElementById('excludeOsUserAppsCb').checked;
@@ -1180,6 +1403,8 @@
                 this.updateGlobalAppsTable();
                 this.updateUsersTable();
                 this.updateRolesTable();
+                this.renderRoleAppHeatmap();
+                this.renderDynamicDeptCharts();
             }
         }
 
